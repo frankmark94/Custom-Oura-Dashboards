@@ -1,0 +1,29 @@
+# Local development container for Oura data ingestion
+# Supports both one-time runs and scheduled execution
+
+FROM python:3.12-slim
+
+# Install system dependencies for PostgreSQL
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        postgresql-client \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set working directory
+WORKDIR /app
+
+# Copy requirements and install Python dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code
+COPY app/ /app/app/
+COPY scheduler.py /app/
+COPY sql/ /app/sql/
+
+# Make scheduler executable
+RUN chmod +x /app/scheduler.py
+
+# Default command (can be overridden in docker-compose)
+CMD ["python", "/app/scheduler.py"]

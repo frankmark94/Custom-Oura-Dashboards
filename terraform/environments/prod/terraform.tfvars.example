@@ -1,0 +1,83 @@
+# =============================================================================
+# Oura Dashboard - Terraform Variables (Production)
+# =============================================================================
+# Copy this file to terraform.tfvars and fill in your actual values
+# NEVER commit terraform.tfvars to git!
+
+# -----------------------------------------------------------------------------
+# AWS Configuration
+# -----------------------------------------------------------------------------
+aws_region     = "us-east-1"
+aws_account_id = "123456789012"  # Replace with your AWS account ID
+project_name   = "oura-dashboard"
+environment    = "prod"
+
+# -----------------------------------------------------------------------------
+# Network Security
+# -----------------------------------------------------------------------------
+# Your home public IP address in CIDR notation
+# Find your IP at: https://checkip.amazonaws.com
+home_ip_cidrs = ["1.2.3.4/32"]
+
+# VPC CIDR block
+vpc_cidr = "10.42.0.0/16"
+
+# -----------------------------------------------------------------------------
+# Database Configuration
+# -----------------------------------------------------------------------------
+db_instance_class      = "db.t4g.micro"  # Options: db.t4g.micro, db.t4g.small, db.t4g.medium
+db_allocated_storage   = 20              # GB
+db_name                = "oura"
+db_username            = "grafana"
+db_multi_az            = false           # Set true for high availability (costs 2x)
+db_backup_retention    = 7               # Days (7-35 recommended)
+db_deletion_protection = false           # Set true for production
+
+# -----------------------------------------------------------------------------
+# ECS / Grafana Configuration
+# -----------------------------------------------------------------------------
+ecs_task_cpu    = "256"  # Options: 256, 512, 1024, 2048
+ecs_task_memory = "512"  # Options: 512, 1024, 2048, 4096
+grafana_version = "latest"
+
+# Grafana admin credentials (change these!)
+grafana_admin_user     = "admin"
+grafana_admin_password = "CHANGE_ME_STRONG_PASSWORD"
+
+# -----------------------------------------------------------------------------
+# Lambda Configuration
+# -----------------------------------------------------------------------------
+oura_token_ssm_path    = "/oura/token"
+lambda_schedule_cron   = "cron(0 * * * ? *)"           # Every hour
+ip_updater_schedule    = "rate(10 minutes)"             # Every 10 minutes
+lambda_backfill_days   = 35
+
+# Lambda Docker image URIs (update after building and pushing images)
+# Format: <account-id>.dkr.ecr.<region>.amazonaws.com/<repo-name>:<tag>
+oura_ingest_image_uri = "123456789012.dkr.ecr.us-east-1.amazonaws.com/oura-ingest:latest"
+
+# -----------------------------------------------------------------------------
+# Domain Configuration (Optional)
+# -----------------------------------------------------------------------------
+# Leave empty to use ALB default hostname
+# domain_name      = "oura.yourdomain.com"
+# route53_zone_id  = "Z1234567890ABC"
+
+# -----------------------------------------------------------------------------
+# Monitoring Configuration
+# -----------------------------------------------------------------------------
+enable_detailed_monitoring    = true
+data_freshness_threshold_hours = 48
+
+# Optional: Email for CloudWatch alarms
+# alert_email = "your-email@example.com"
+
+# -----------------------------------------------------------------------------
+# Tags
+# -----------------------------------------------------------------------------
+tags = {
+  Project     = "OuraDashboard"
+  Environment = "production"
+  ManagedBy   = "Terraform"
+  Owner       = "YourName"
+}

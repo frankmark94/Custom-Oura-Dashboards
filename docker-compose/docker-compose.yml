@@ -1,0 +1,106 @@
+version: "3.9"
+
+services:
+  # TimescaleDB - PostgreSQL with timeseries extension
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: oura-timescaledb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-grafana}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-oura}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - timescale_data:/var/lib/postgresql/data
+      - ../lambda/oura-ingest/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-grafana} -d ${POSTGRES_DB:-oura}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oura-network
+    restart: unless-stopped
+
+  # Oura Data Collector - Python service for ingestion
+  collector:
+    build:
+      context: ../lambda/oura-ingest
+      dockerfile: Dockerfile.local
+    container_name: oura-collector
+    env_file:
+      - ../.env
+    environment:
+      PGHOST: timescaledb
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-oura}
+      PGUSER: ${POSTGRES_USER:-grafana}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      OURA_TOKEN: ${OURA_TOKEN}
+      BACKFILL_DAYS: ${BACKFILL_DAYS:-35}
+      # Run mode: 'once' for single run, 'schedule' for continuous
+      RUN_MODE: schedule
+      # Schedule interval in seconds (default: 3600 = 1 hour)
+      SCHEDULE_INTERVAL: 3600
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    networks:
+      - oura-network
+    restart: unless-stopped
+    command: ["python", "/app/scheduler.py"]
+
+  # Grafana - Visualization dashboard
+  grafana:
+    image: grafana/grafana:latest
+    container_name: oura-grafana
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3003
+      GF_INSTALL_PLUGINS: ""
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3003:3000"
+    networks:
+      - oura-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Nginx - Reverse proxy with subnet filtering (optional for local dev)
+  nginx:
+    image: nginx:stable-alpine
+    container_name: oura-nginx
+    depends_on:
+      - grafana
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - oura-network
+    restart: unless-stopped
+    profiles:
+      - with-nginx
+
+volumes:
+  timescale_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+networks:
+  oura-network:
+    driver: bridge
